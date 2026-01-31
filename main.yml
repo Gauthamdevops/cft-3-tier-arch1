@@ -1,0 +1,371 @@
+  AWSTemplateFormatVersion: '2010-09-09'
+  Description: Main Stack - Deploy VPC and App as nested stacks
+
+
+  Metadata:
+    AWS::CloudFormation::Interface:
+      ParameterGroups:
+        - Label:
+            default: Provide Project Name and Environment
+          Parameters:
+            - ProjectName
+            - Environment 
+        - Label:
+            default: VPC Parameters 
+          Parameters:
+            - VpcCidr
+            - AvailabilityZones 
+            - NumbersOfAZs
+            - PublicSubnet1Cidr
+            - PublicSubnet2Cidr
+            - PublicSubnet3Cidr
+            - AppSubnet1Cidr
+            - AppSubnet2Cidr
+            - AppSubnet3Cidr
+            - DBSubnet1Cidr
+            - DBSubnet2Cidr
+            - DBSubnet3Cidr
+            - WantedDBTier 
+        - Label:
+            default: Nat Gateway Confirmation 
+          Parameters:
+            - CreateNatGatewayForAppSubents
+
+        - Label:
+            default: Application Configuration
+          Parameters:
+            - EC2Key
+            - InstanceType
+            - DesiredCapacity
+            - MaxSize 
+            - MinSize 
+            - VolumeSize
+            - EC2AMIID
+            - TemplateName
+            - VolumeType
+        - Label: 
+            default: ALB Configuration 
+          Parameters:
+            - ALBName
+            - ALBPort
+            - ALBScheme
+            - ALBProtocol
+
+        - Label:
+            default: Database Configuration
+          Parameters:
+            - DBEngine
+            - MySQLDBVersion
+            - DBInstanceClassType 
+            - DBStorageSize 
+            - DBStorageType
+            - MultiAZDeployment 
+            - DBUsername
+
+      ParameterLabels:
+            ProjectName:
+              default: "Project Name"
+            Environment:
+              default: "Environment (e.g., dev, test, prod)"
+            VpcCidr:
+              default: "VPC CIDR Block"
+            AvailabilityZones:
+              default: "Availability Zones"
+            NumbersOfAZs:
+              default: "Number of Availability Zones"
+            PublicSubnet1CIDR:
+              default: "Public Subnet-1"
+            PublicSubnet2CIDR:
+              default: "Public Subnet-2"
+            PublicSubnet3CIDR:
+              default: "Public Subnet-3"
+            AppSubent1Cidr:
+              default: "App Subnet-1"
+            AppSubent2Cidr:
+              default: "App Subnet-2"
+            AppSubent3Cidr:
+              default: "App Subnet-3"
+            DBSubnet1Cidr:
+              default: "DB Subnet-1"
+            DBSubnet2Cidr:
+              default: "DB Subnet-2"
+            DBSubnet3Cidr:
+              default: "DB Subnet-3"
+            WantedDBTier:
+              default: "Want a Database Subnets"
+            CreateNatGatewayForAppSubents:
+              default: "Want NatGateway for App Subnet? Select from Yes or No"
+            EC2Key:
+              default: "EC2 Key Pair to connect to the Server"
+            VolumeType: 
+              default: "EBS Volume Type"
+            TemplateName: 
+              default: "Launch Template Name"
+            InstanceType:
+              default: "EC2 Instance Type"
+            Ec2AmiId:
+              default: "AMI ID for EC2"
+            VolumeSize:
+              default: "Volume Size (GB)"
+            DesiredCapacity:
+              default: "Auto Scaling Desired Capacity"
+            MaxSize:
+              default: "Auto Scaling Max Size"
+            MinSize:
+              default: "Min ASG Count"
+            ALBName:
+              default: "ALB Name"
+            ALBPort:
+              default: "ALB Listener Port"
+            ALBScheme:
+              default: "ALB Scheme (internet-facing / internal)"
+            ALBProtocol:
+              default: "ALB Protocol (HTTP / HTTPS)"
+
+            DBEngine:
+              default: "Select the DB Engine (MySQL, PostgresSQL, MatiaDB)"
+            DBInstanceClassType: 
+              default: "Instance Type for RDS"
+            DBStorageSize: 
+              default: "Storage Size for RDS"
+            DBStorageType:
+              default: "DB Storage Type"
+            MultiAZDeployment:
+              default: " Enable Multi AZ "
+            DBUsername:
+              default: "Username for DB"
+            
+
+  Parameters:
+    VpcCidr:
+      Type: String
+      Default: "10.0.0.0/16"
+
+    NumbersOfAZs:
+      Type: Number
+      Default: 3
+    PublicSubnet1Cidr:
+      Type: String
+      Default: "10.0.1.0/24"
+    PublicSubnet2Cidr:
+      Type: String
+      Default: "10.0.2.0/24"
+    PublicSubnet3Cidr:
+      Type: String
+      Default: "10.0.3.0/24"
+    AppSubnet1Cidr:
+      Type: String
+      Default: "10.0.4.0/24"
+    AppSubnet2Cidr:
+      Type: String
+      Default: "10.0.5.0/24"
+    AppSubnet3Cidr:
+      Type: String
+      Default: "10.0.6.0/24"
+    DBSubnet1Cidr:
+      Type: String
+      Default: "10.0.7.0/24"
+    DBSubnet2Cidr:
+      Type: String
+      Default: "10.0.8.0/24"
+    DBSubnet3Cidr:
+      Type: String
+      Default: "10.0.9.0/24"
+    WantedDBTier:
+      Type: String
+      AllowedValues: ["Yes","No"]
+      Default: "No"
+    CreateNatGatewayForAppSubents:
+      Type: String
+      AllowedValues: ["Yes","No"]
+      Default: "Yes"
+      
+    ProjectName:
+      Type: String
+      Description: Project Name
+
+    Environment:
+      Type: String
+      AllowedValues: [Dev, Prod]
+      Description: Environment Where the Infra will be deployed.
+
+    AvailabilityZones: 
+      Type: List<AWS::EC2::AvailabilityZone::Name>
+
+    EC2Key:
+      Type: AWS::EC2::KeyPair::KeyName
+      Description: EC2 Key Pair for EC2 instances
+
+    TemplateName: 
+      Type: String 
+      Default: "AppServerLT"
+
+    InstanceType:
+      Description: EC2 Instance Type 
+      Type: String 
+      Default: t3.micro
+    
+    Ec2AmiId:
+      Type: String 
+      Default: ami-07ff62358b87c7116
+      
+    VolumeSize:
+      Type: Number
+      Default: 8
+    
+    VolumeType:
+      Type: String 
+      Default: gp3
+
+    DesiredCapacity:
+      Type: Number
+
+    MaxSize:
+      Type: Number 
+    
+    MinSize:
+      Type: Number
+
+    ALBName:
+      Type: String
+      Default: "AppALB"
+
+    ALBPort:
+      Type: Number
+      Default: 80
+
+    ALBScheme:
+      Type: String
+      AllowedValues: [internet-facing, internal]
+      Default: internet-facing
+
+    ALBProtocol:
+      Type: String
+      AllowedValues: [HTTP, HTTPS]
+      Default: HTTP
+
+    DBEngine: 
+      Type: String
+      Default: "mysql"
+
+    DBInstanceClassType:
+      Type: String
+      Default: db.t3.medium
+      Description: Default Instance type contains 2CPU's with 8GIP RAM, You also from below based on your requirement
+
+    DBStorageSize :
+      Type: Number 
+      Description:  Enter the Storage Size of RDS (GB)
+
+    DBStorageType: 
+      Type: String 
+      Description: Storage Type for RDS 
+      Default: gp3
+
+    MultiAZDeployment:
+      Type: String 
+      Description: Select Multi AZ Deployment for high Availabilty (Enable/Disable)
+      Default: "Disable"
+      AllowedValues:
+        - Enable 
+        - Disable  
+
+    DBUsername:
+      Type: String
+      Description: 'The username for the RDS DB. Required if StoreInSecretManager is set to "true".'
+
+    # DBPassword:
+    #   Type: String
+    #   # NoEcho: true
+    #   Description: 'The password for the RDS DB. Required if StoreInSecretManager is set to "false".'
+    #   MinLength: '1'
+    #   MaxLength: '41'
+    #   ConstraintDescription: 'Password must be between 1 and 41 characters.'
+
+  Resources:
+
+    VPCStack:
+      Type: AWS::CloudFormation::Stack
+      Properties:
+        TemplateURL: https://cloudformation-template-bucket2.s3.us-east-1.amazonaws.com/vpc.yml
+        Parameters:
+          ProjectName: !Ref ProjectName
+          Environment: !Ref Environment
+          VpcCidr: !Ref VpcCidr
+          NumbersOfAZs: !Ref NumbersOfAZs
+          AvailabilityZones: !Join [",", !Ref AvailabilityZones]
+          PublicSubnet1Cidr: !Ref PublicSubnet1Cidr
+          PublicSubnet2Cidr: !Ref PublicSubnet2Cidr
+          PublicSubnet3Cidr: !Ref PublicSubnet3Cidr
+          AppSubnet1Cidr: !Ref AppSubnet1Cidr
+          AppSubnet2Cidr: !Ref AppSubnet2Cidr
+          AppSubnet3Cidr: !Ref AppSubnet3Cidr
+          DBSubnet1Cidr: !Ref DBSubnet1Cidr
+          DBSubnet2Cidr: !Ref DBSubnet2Cidr
+          DBSubnet3Cidr: !Ref DBSubnet3Cidr
+          WantedDBTier: !Ref WantedDBTier
+          CreateNatGatewayForAppSubents: !Ref CreateNatGatewayForAppSubents
+
+    SecurityGroupStack:
+      Type: AWS::CloudFormation::Stack
+      DependsOn: VPCStack
+      Properties:
+        TemplateURL: https://cloudformation-template-bucket2.s3.us-east-1.amazonaws.com/security-group.yml
+        Parameters:
+          ProjectName: !Ref ProjectName
+          Environment: !Ref Environment
+      
+    IAMStack:
+      Type: AWS::CloudFormation::Stack
+      Properties:
+        TemplateURL: https://cloudformation-template-bucket2.s3.us-east-1.amazonaws.com/IAM-Stack.yml
+        Parameters:
+          ProjectName: !Ref ProjectName
+          Environment: !Ref Environment
+
+
+    AppStack:
+      Type: AWS::CloudFormation::Stack
+      DependsOn:
+        - VPCStack
+        - SecurityGroupStack
+        - IAMStack
+      Properties:
+        TemplateURL: https://cloudformation-template-bucket2.s3.us-east-1.amazonaws.com/asg-conf.yml
+        Parameters:
+          ProjectName: !Ref ProjectName
+          Environment: !Ref Environment
+          EC2Key: !Ref EC2Key
+          TemplateName: !Ref TemplateName
+          InstanceType: !Ref InstanceType
+          Ec2AmiId: !Ref Ec2AmiId
+          VolumeSize: !Ref VolumeSize
+          VolumeType: !Ref VolumeType
+          DesiredCapacity: !Ref DesiredCapacity
+          MaxSize: !Ref MaxSize
+          MinSize: !Ref MinSize
+          ALBName: !Ref ALBName
+          ALBPort: !Ref ALBPort
+          ALBScheme: !Ref ALBScheme
+          ALBProtocol: !Ref ALBProtocol
+
+    DatabaseStack:
+      Type: AWS::CloudFormation::Stack
+      DependsOn:
+        - VPCStack
+        - SecurityGroupStack
+        - AppStack
+      Properties:
+        TemplateURL: https://cloudformation-template-bucket2.s3.us-east-1.amazonaws.com/db-conf.yml
+        Parameters:
+          ProjectName: !Ref ProjectName
+          Environment: !Ref Environment
+          DBInstanceClassType: !Ref DBInstanceClassType
+          DBStorageSize: !Ref DBStorageSize
+          MultiAZDeployment: !Ref MultiAZDeployment
+          DBUsername: !Ref DBUsername
+
+  Outputs:
+    VpcId:
+      Value: !GetAtt VPCStack.Outputs.VpcId
+      Description: VPC ID

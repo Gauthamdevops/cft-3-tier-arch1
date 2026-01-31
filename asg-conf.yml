@@ -1,0 +1,179 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: App Stack (ASG + ALB)
+
+Parameters:
+  
+  ProjectName:
+    Type: String
+
+  Environment:
+    Type: String
+    AllowedValues: [Dev, Prod]
+    Description: Environment Where the Infra will be deployed.
+
+  EC2Key: 
+    Description: EC2 Key Pair
+    Type: AWS::EC2::KeyPair::KeyName
+
+
+  TemplateName: 
+    Type: String 
+    Default: "AppServerLT"
+
+  InstanceType:
+    Description: EC2 Instance Type 
+    Type: String 
+    Default: t3.micro
+  
+  Ec2AmiId:
+    Type: String
+    Default: ami-07ff62358b87c7116
+
+  VolumeSize:
+    Type: Number
+    Default: 8
+
+  
+  VolumeType:
+    Type: String 
+    Default: gp3
+
+
+  DesiredCapacity:
+    Type: Number
+
+  MaxSize:
+    Type: Number 
+  
+  MinSize:
+    Type: Number
+
+  ALBName:
+    Type: String
+    Default: "AppALB"
+
+  ALBPort:
+    Type: Number
+    Default: 80
+
+  ALBScheme:
+    Type: String
+    AllowedValues: [internet-facing, internal]
+    Default: internet-facing
+
+  ALBProtocol:
+    Type: String
+    AllowedValues: [HTTP, HTTPS]
+    Default: HTTP
+
+Resources:
+  AppServerLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateName: !Ref TemplateName
+      LaunchTemplateData:
+        ImageId: !Ref Ec2AmiId
+        InstanceType: !Ref InstanceType
+        KeyName: !Ref EC2Key
+        IamInstanceProfile:
+          Name: !ImportValue
+            Fn::Sub: "${ProjectName}-${Environment}-EC2-InstanceProfile"
+        SecurityGroupIds: 
+          - !ImportValue
+              Fn::Sub: "${ProjectName}-${Environment}-Instance-Security-Group"
+        BlockDeviceMappings:
+          - DeviceName: /dev/xvda
+            Ebs:
+              VolumeType: !Ref VolumeType
+              VolumeSize: !Ref VolumeSize
+        UserData:
+          Fn::Base64: !Sub |
+            #!/bin/bash -xe
+            yum update -y
+            yum install -y nginx
+            systemctl start nginx
+            systemctl enable nginx
+            
+  AppAutoScalingGroup:
+    Type: AWS::AutoScaling::AutoScalingGroup
+    Properties:
+      VPCZoneIdentifier: 
+        Fn::Split:
+          - ","
+          - !ImportValue
+              Fn::Sub: "${ProjectName}-${Environment}-PrivateSubnets"
+
+      LaunchTemplate:
+        LaunchTemplateId: !Ref AppServerLaunchTemplate
+        Version: !GetAtt AppServerLaunchTemplate.LatestVersionNumber
+
+      DesiredCapacity: !Ref DesiredCapacity
+      MinSize: !Ref MinSize
+      MaxSize: !Ref MaxSize
+
+      TargetGroupARNs:
+        - !Ref ALBTargetGroup
+
+      Tags:
+        - Key: Name
+          Value: !Sub "${ProjectName}-${Environment}-ASG"
+          PropagateAtLaunch: true
+
+  ApplicationLoadBalancer:
+    Type: AWS::ElasticLoadBalancingV2::LoadBalancer
+    Properties:
+      Name: !Ref ALBName
+      Subnets: 
+        Fn::Split:
+          - ","
+          - !ImportValue
+              Fn::Sub: "${ProjectName}-${Environment}-PublicSubnets"
+      SecurityGroups: 
+        - !ImportValue
+            Fn::Sub: "${ProjectName}-${Environment}-ALB-Security-Group"
+      Scheme: !Ref ALBScheme
+      Type: application
+      IpAddressType: ipv4
+
+  ALBTargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Name: !Sub "${ProjectName}-${Environment}-ALB-TG"
+      VpcId: !ImportValue
+        Fn::Sub: "${ProjectName}-${Environment}-VpcId"
+      Port: 80
+      Protocol: HTTP
+      TargetType: instance
+      HealthCheckProtocol: HTTP
+      HealthCheckPort: "80"
+      HealthCheckPath: "/"
+
+  ALBListener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties:
+      LoadBalancerArn: !Ref ApplicationLoadBalancer
+      Port: !Ref ALBPort
+      Protocol: !Ref ALBProtocol
+      DefaultActions:
+        - Type: forward
+          TargetGroupArn: !Ref ALBTargetGroup
+   
+
+Outputs:
+  ALBName:
+    Description: "Application Load Balancer Name"
+    Value: !Ref ApplicationLoadBalancer
+
+  ALBDNSName:
+    Description: "ALB DNS Name"
+    Value: !GetAtt ApplicationLoadBalancer.DNSName
+
+  ASGName:
+    Description: "Auto Scaling Group Name"
+    Value: !Ref AppAutoScalingGroup
+
+  # InstanceSecurityGroupId:
+  #   Description: "EC2 Instance Security Group ID"
+  #   Value: !Ref InstanceSecurityGroup
+  #   Export:
+  #     Name: !Sub "${ProjectName}-${Environment}-AppServer-SG"

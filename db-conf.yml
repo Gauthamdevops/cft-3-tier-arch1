@@ -1,0 +1,127 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Database Configuration 
+
+Parameters:
+
+  ProjectName:
+    Type: String
+
+  Environment:
+    Type: String
+    AllowedValues: [Dev, Prod]
+    Description: Environment Where the Infra will be deployed.
+
+  DBEngine: 
+    Type: String
+    Default: "mysql"
+
+  DBInstanceClassType:
+    Type: String
+    Default: db.t3.medium
+    Description: Default Instance type contains 2CPU's with 8GIP RAM, You also from below based on your requirement
+
+  DBStorageSize :
+    Type: Number 
+    Description:  Enter the Storage Size of RDS (GB)
+
+  DBStorageType: 
+    Type: String 
+    Description: Storage Type for RDS 
+    Default: gp3
+
+  MultiAZDeployment:
+    Type: String 
+    Description: Select Multi AZ Deployment for high Availabilty (Enable/Disable)
+    Default: "Disable"
+    AllowedValues:
+      - Enable 
+      - Disable  
+
+  DBUsername:
+    Type: String
+    Description: 'The username for the RDS DB. Required if StoreInSecretManager is set to "true".'
+
+  
+
+  # DBPassword:
+  #   Type: String
+  #   # NoEcho: true
+  #   Description: 'The password for the RDS DB. Required if StoreInSecretManager is set to "false".'
+  #   MinLength: '1'
+  #   MaxLength: '41'
+  #   ConstraintDescription: 'Password must be between 1 and 41 characters.'
+
+  # VpcId:
+  #   Type: AWS::EC2::VPC::Id
+
+  # DBSubnets:
+  #   Type: List<AWS::EC2::Subnet::Id>
+
+  # ProjectName:
+  #   Type: String
+
+  # Environment:
+  #   Type: String
+  
+  # AppServerSecurityGroupId:
+  #   Type: AWS::EC2::SecurityGroup::Id
+
+Conditions:
+  IsMultiAZ: !Equals [ !Ref MultiAZDeployment, "Enable" ]
+  
+
+Resources:
+  DBSubnetGroup: 
+    Type: AWS::RDS::DBSubnetGroup
+    Properties:
+      DBSubnetGroupDescription: Subnet group for RDS Database
+      SubnetIds: 
+        Fn::Split:
+          - ","
+          - !ImportValue
+              Fn::Sub: "${ProjectName}-${Environment}-DBSubnets"
+      DBSubnetGroupName: !Sub "${ProjectName}-${Environment}-db-subnet-group"
+      
+  DBSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: !Sub "${ProjectName}-${Environment}-rds-secret"
+      Description: Username and password for RDS DB
+      GenerateSecretString:
+        SecretStringTemplate: !Sub '{"username": "${DBUsername}"}'
+        GenerateStringKey: "password"
+        PasswordLength: 16
+        ExcludeCharacters: '"@/\'
+
+  DBInstance: 
+    Type: AWS::RDS::DBInstance
+    Properties:
+      Engine: !Ref DBEngine
+      DBInstanceClass: !Ref DBInstanceClassType
+      AllocatedStorage: !Ref DBStorageSize
+      StorageType: !Ref DBStorageType
+      MultiAZ: !If [IsMultiAZ, true, false]
+
+      MasterUsername: !Sub "{{resolve:secretsmanager:${DBSecret}:SecretString:username}}"
+      MasterUserPassword: !Sub "{{resolve:secretsmanager:${DBSecret}:SecretString:password}}"
+
+      VPCSecurityGroups: 
+        - !ImportValue
+            Fn::Sub: "${ProjectName}-${Environment}-RDS-Security-Group"
+      DBSubnetGroupName: !Ref DBSubnetGroup
+      PubliclyAccessible: false
+
+  # RDSSecurityGroup:
+  #   Type: AWS::EC2::SecurityGroup
+  #   Properties:
+  #     GroupDescription: !Sub "${ProjectName}-${Environment} RDS SG"
+  #     VpcId: !ImportValue
+  #       Fn::Sub: "${ProjectName}-${Environment}-VpcId"
+  #     SecurityGroupEgress:
+  #       - IpProtocol: -1
+  #         CidrIp: 0.0.0.0/0
+  #     Tags:
+  #       - Key: Name
+  #         Value: !Sub "${ProjectName}-${Environment}-RDS-SG" 
+  #     SecurityGroups: !ImportValue
+  #         Fn::Sub: "${ProjectName}-${Environment}-RDS-Security-Group"

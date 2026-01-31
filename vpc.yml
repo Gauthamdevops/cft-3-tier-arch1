@@ -1,0 +1,427 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: VPC Stack
+
+Parameters:
+  ProjectName:
+    Type: String
+
+  Environment:
+    Type: String
+    AllowedValues: [Dev, Prod]
+    Description: Environment Where the Infra will be deployed.
+
+  VpcCidr:
+    Type: String
+    Default: "10.0.0.0/16"
+  NumbersOfAZs:
+    Type: Number
+    Default: 3
+  PublicSubnet1Cidr:
+    Type: String
+    Default: "10.0.1.0/24"
+  PublicSubnet2Cidr:
+    Type: String
+    Default: "10.0.2.0/24"
+  PublicSubnet3Cidr:
+    Type: String
+    Default: "10.0.3.0/24"
+  AppSubnet1Cidr:
+    Type: String
+    Default: "10.0.4.0/24"
+  AppSubnet2Cidr:
+    Type: String
+    Default: "10.0.5.0/24"
+  AppSubnet3Cidr:
+    Type: String
+    Default: "10.0.6.0/24"
+  DBSubnet1Cidr:
+    Type: String
+    Default: "10.0.7.0/24"
+  DBSubnet2Cidr:
+    Type: String
+    Default: "10.0.8.0/24"
+  DBSubnet3Cidr:
+    Type: String
+    Default: "10.0.9.0/24"
+  WantedDBTier:
+    Type: String
+    AllowedValues: ["Yes","No"]
+    Default: "No"
+  CreateNatGatewayForAppSubents:
+    Type: String
+    AllowedValues: ["Yes","No"]
+    Default: "Yes"
+
+  AvailabilityZones: 
+    Type: CommaDelimitedList
+
+Conditions:
+  AZ0: !Or
+    - !Equals [!Ref NumbersOfAZs, 1]
+    - !Equals [!Ref NumbersOfAZs, 2]
+    - !Equals [!Ref NumbersOfAZs, 3]
+
+  AZ1: !Or
+    - !Equals [!Ref NumbersOfAZs, 2]
+    - !Equals [!Ref NumbersOfAZs, 3]
+
+  AZ2: !Equals [!Ref NumbersOfAZs, 3]
+  DBTier: !Equals [!Ref WantedDBTier, "Yes"]
+
+  CreateNatGatewayForAppSubentsCondition: !Equals [!Ref CreateNatGatewayForAppSubents, 'Yes']
+
+Resources:
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: !Ref VpcCidr
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags:
+        - Key: Name
+          Value: !Sub "${ProjectName}-${Environment}-VPC"
+
+  # Public Subnets
+  PublicSubnet1:
+    Type: AWS::EC2::Subnet
+    Condition: AZ0
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: !Ref PublicSubnet1Cidr
+      MapPublicIpOnLaunch: true
+      AvailabilityZone: !Select [0, !Ref AvailabilityZones]
+      Tags: 
+        - Key: Name 
+          Value: !Join ['-', [!Ref ProjectName, !Ref Environment, 'PublicSubnet-1']]
+        - Key: SubnetType
+          Value: Public
+
+  PublicSubnet2:
+    Type: AWS::EC2::Subnet
+    Condition: AZ1
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: !Ref PublicSubnet2Cidr
+      MapPublicIpOnLaunch: true
+      AvailabilityZone: !Select [1, !Ref AvailabilityZones]
+      Tags: 
+        - Key: Name 
+          Value: !Join ['-', [!Ref ProjectName, !Ref Environment, 'PublicSubnet-2']]
+        - Key: SubnetType
+          Value: Public
+
+  PublicSubnet3:
+    Type: AWS::EC2::Subnet
+    Condition: AZ2
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: !Ref PublicSubnet3Cidr
+      MapPublicIpOnLaunch: true
+      AvailabilityZone: !Select [2, !Ref AvailabilityZones]
+      Tags: 
+        - Key: Name 
+          Value: !Join ['-', [!Ref ProjectName, !Ref Environment, 'PublicSubnet-3']]
+        - Key: SubnetType
+          Value: Public
+
+  # Private/App Subnets
+  AppSubnet1:
+    Type: AWS::EC2::Subnet
+    Condition: AZ0
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: !Ref AppSubnet1Cidr
+      AvailabilityZone: !Select [0, !Ref AvailabilityZones]
+      Tags: 
+        - Key: Name 
+          Value: !Join ['-', [!Ref ProjectName, !Ref Environment, 'AppSubnet-1']]
+        - Key: SubnetType
+          Value: Private
+
+  AppSubnet2:
+    Type: AWS::EC2::Subnet
+    Condition: AZ1
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: !Ref AppSubnet2Cidr
+      AvailabilityZone: !Select [1, !Ref AvailabilityZones]
+      Tags: 
+        - Key: Name 
+          Value: !Join ['-', [!Ref ProjectName, !Ref Environment, 'AppSubnet-2']]
+        - Key: SubnetType
+          Value: Private
+
+  AppSubnet3:
+    Type: AWS::EC2::Subnet
+    Condition: AZ2
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: !Ref AppSubnet3Cidr
+      AvailabilityZone: !Select [2, !Ref AvailabilityZones]
+      Tags: 
+        - Key: Name 
+          Value: !Join ['-', [!Ref ProjectName, !Ref Environment, 'AppSubnet-3']]
+        - Key: SubnetType
+          Value: Private
+
+  DBSubnet1:
+    Type: AWS::EC2::Subnet
+    Condition: DBTier
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: !Ref DBSubnet1Cidr
+      AvailabilityZone: !Select [0, !Ref AvailabilityZones]
+      Tags: 
+        - Key: Name 
+          Value: !Join ['-', [!Ref ProjectName, !Ref Environment, 'DBSubnet-1']]
+        - Key: SubnetType
+          Value: Private
+
+  DBSubnet2:
+    Type: AWS::EC2::Subnet
+    Condition: DBTier
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: !Ref DBSubnet2Cidr
+      AvailabilityZone: !Select [1, !Ref AvailabilityZones]
+      Tags: 
+        - Key: Name 
+          Value: !Join ['-', [!Ref ProjectName, !Ref Environment, 'DBSubnet-2']]
+        - Key: SubnetType
+          Value: Private
+
+  DBSubnet3:
+    Type: AWS::EC2::Subnet
+    Condition: DBTier
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: !Ref DBSubnet3Cidr
+      AvailabilityZone: !Select [2, !Ref AvailabilityZones]
+      Tags: 
+        - Key: Name 
+          Value: !Join ['-', [!Ref ProjectName, !Ref Environment, 'DBSubnet-3']]
+        - Key: SubnetType
+          Value: Private  
+
+  InternetGateway:
+    Type: AWS::EC2::InternetGateway
+    Properties:
+      Tags:
+        - Key: Name 
+          Value:  !Join ['-', [!Ref ProjectName, !Ref Environment, 'IGW']]
+
+  AttachInternetGateway:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties:
+      VpcId: !Ref Vpc
+      InternetGatewayId: !Ref InternetGateway
+
+  PublicRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties: 
+      VpcId: !Ref Vpc
+      Tags: 
+        - Key: Name 
+          Value:  !Join ['-', [!Ref ProjectName, !Ref Environment, 'Public-RoueteTable']]
+
+  PublicRouteTableAssociation1:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Condition: AZ0
+    Properties:
+      SubnetId: !Ref PublicSubnet1
+      RouteTableId: !Ref PublicRouteTable
+
+  PublicRouteTableAssociation2:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Condition: AZ1
+    Properties:
+      SubnetId: !Ref PublicSubnet2
+      RouteTableId: !Ref PublicRouteTable
+
+  PublicRouteTableAssociation3:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Condition: AZ2
+    Properties:
+      SubnetId: !Ref PublicSubnet3
+      RouteTableId: !Ref PublicRouteTable
+
+  PublicRoute: 
+    Type: AWS::EC2::Route
+    DependsOn: AttachInternetGateway
+    Properties:
+      RouteTableId: !Ref PublicRouteTable
+      DestinationCidrBlock: 0.0.0.0/0
+      GatewayId: !Ref InternetGateway
+
+  NatEip:
+    Type: AWS::EC2::EIP
+    Condition: CreateNatGatewayForAppSubentsCondition
+    Properties:
+      Domain: vpc
+      Tags:
+        - Key: Name
+          Value: !Join ['-', [!Ref ProjectName, !Ref Environment, 'Nat-EIP']]
+
+  NatGateway:
+    Type: AWS::EC2::NatGateway
+    Condition: CreateNatGatewayForAppSubentsCondition
+    Properties:
+      AllocationId: !GetAtt NatEip.AllocationId
+      SubnetId: !Ref PublicSubnet1
+      Tags:
+        - Key: Name
+          Value: !Join ['-', [!Ref ProjectName, !Ref Environment, 'Nat-Gateway']]
+
+  AppRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties: 
+      VpcId: !Ref Vpc
+      Tags: 
+        - Key: Name 
+          Value:  !Join ['-', [!Ref ProjectName, !Ref Environment, 'App-RoueteTable']]
+
+  AppRouteTableAssociation1:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Condition: CreateNatGatewayForAppSubentsCondition
+    Properties:
+      SubnetId: !Ref AppSubnet1
+      RouteTableId: !Ref AppRouteTable
+
+  AppRouteTableAssociation2:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Condition: CreateNatGatewayForAppSubentsCondition
+    Properties:
+      SubnetId: !Ref AppSubnet2
+      RouteTableId: !Ref AppRouteTable
+
+  AppRouteTableAssociation3:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Condition: CreateNatGatewayForAppSubentsCondition
+    Properties:
+      SubnetId: !Ref AppSubnet3
+      RouteTableId: !Ref AppRouteTable
+    
+
+  AppRoute:
+    Type: AWS::EC2::Route
+    Condition: CreateNatGatewayForAppSubentsCondition
+    Properties:
+      RouteTableId: !Ref AppRouteTable
+      DestinationCidrBlock: 0.0.0.0/0
+      NatGatewayId: !Ref NatGateway
+
+
+  DBRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties: 
+      VpcId: !Ref Vpc
+      Tags: 
+        - Key: Name 
+          Value:  !Join ['-', [!Ref ProjectName, !Ref Environment, 'DB-RoueteTable']]
+
+  DBSubnetAssociation1:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Condition: DBTier
+    Properties:
+      SubnetId: !Ref DBSubnet1
+      RouteTableId: !Ref DBRouteTable
+
+  DBSubnetAssociation2:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Condition: DBTier
+    Properties:
+      SubnetId: !Ref DBSubnet2
+      RouteTableId: !Ref DBRouteTable
+
+  DBSubnetAssociation3:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Condition: DBTier
+    Properties:
+      SubnetId: !Ref DBSubnet3
+      RouteTableId: !Ref DBRouteTable
+
+Outputs:
+  VpcId:
+    Description: VPC ID
+    Value: !Ref Vpc
+    Export:
+      Name: !Sub "${ProjectName}-${Environment}-VpcId"
+
+  PublicSubnet1Id:
+    Value: !Ref PublicSubnet1
+    Export:
+      Name: !Sub "${ProjectName}-${Environment}-PublicSubnet1Id"
+
+  PublicSubnet2Id:
+    Value: !Ref PublicSubnet2
+    Export:
+      Name: !Sub "${ProjectName}-${Environment}-PublicSubnet2Id"
+
+  PublicSubnet3Id:
+    Value: !Ref PublicSubnet3
+    Export:
+      Name: !Sub "${ProjectName}-${Environment}-PublicSubnet3Id"
+
+  AppSubnet1Id:
+    Value: !Ref AppSubnet1
+    Export:
+      Name: !Sub "${ProjectName}-${Environment}-AppSubnet1Id"
+
+  AppSubnet2Id:
+    Value: !Ref AppSubnet2
+    Export:
+      Name: !Sub "${ProjectName}-${Environment}-AppSubnet2Id"
+
+  AppSubnet3Id:
+    Value: !Ref AppSubnet3
+    Export:
+      Name: !Sub "${ProjectName}-${Environment}-AppSubnet3Id"
+
+  DBSubnet1Id:
+    Condition: DBTier
+    Value: !Ref DBSubnet1
+    Export:
+      Name: !Sub "${ProjectName}-${Environment}-DBSubnet1Id"
+
+  DBSubnet2Id:
+    Condition: DBTier
+    Value: !Ref DBSubnet2
+    Export:
+      Name: !Sub "${ProjectName}-${Environment}-DBSubnet2Id"
+
+  DBSubnet3Id:
+    Condition: DBTier
+    Value: !Ref DBSubnet3
+    Export:
+      Name: !Sub "${ProjectName}-${Environment}-DBSubnet3Id"
+
+  PrivateSubnets:
+    Description: Private subnet IDs
+    Value: !Join
+      - ","
+      - - !Ref AppSubnet1
+        - !Ref AppSubnet2
+        - !Ref AppSubnet3
+    Export:
+      Name: !Sub "${ProjectName}-${Environment}-PrivateSubnets"
+
+  PublicSubnets:
+    Description: Private subnet IDs
+    Value: !Join
+      - ","
+      - - !Ref PublicSubnet1
+        - !Ref PublicSubnet2
+        - !Ref PublicSubnet3
+    Export:
+      Name: !Sub "${ProjectName}-${Environment}-PublicSubnets"
+
+  DBSubnets:
+    Description: DB subnet IDs
+    Condition: DBTier
+    Value: !Join
+      - ","
+      - - !Ref DBSubnet1
+        - !Ref DBSubnet2
+        - !Ref DBSubnet3
+    Export:
+      Name: !Sub "${ProjectName}-${Environment}-DBSubnets"
